@@ -147,11 +147,15 @@ final class SkydiveRoute {
         if button(unmute) != nil || target?.isTerminated == true {
             restore()
         } else if let control = button(mute) {
-            _ = press(control)
+            let muted = press(control)
+            AppLogger.shared.write("SKYDIVE mute requested success=\(muted)")
         } else if Date().timeIntervalSince(started) > 1.5 {
             if button(["Start Voice"], menu: true) != nil {
                 restore()
-            } else if !press(button(["Stop Skydive"], menu: true)) {
+            } else if Date().timeIntervalSince(started) > 6 {
+                let stopped = press(button(["Stop Skydive"], menu: true))
+                AppLogger.shared.write("SKYDIVE fallback_stop success=\(stopped)")
+                if stopped { return }
                 show("未确认静音，请检查 Skydive 麦克风")
             }
         }

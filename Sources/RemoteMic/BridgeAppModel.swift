@@ -1308,10 +1308,44 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var voiceSessionTargetBundleIdentifier: String?
     private let skydive = SkydiveRoute()
     private var skyStream = false
+    private var skyBuffer = [Int16]()
+    private var skyReady = false
+    private var skyStart = 0.0
+
+    // A default input change can stop the virtual output engine asynchronously.
+    // Hold the beginning in memory, including for commands shorter than startup.
+    private func flushSkyAudio() -> Bool {
+        guard !skyBuffer.isEmpty else { return true }
+        guard skydive.busy, audioOutput.isReadyForTestTone,
+              ProcessInfo.processInfo.systemUptime - skyStart >= 2.0,
+              audioOutput.enqueue(samples: skyBuffer, deliveryGeneration: voiceAudioDeliveryDiagnostic.generation)
+        else { return false }
+        AppLogger.shared.write("SKYDIVE audio phase=flushed samples=\(skyBuffer.count)")
+        skyBuffer.removeAll()
+        skyReady = true
+        return true
+    }
+
+    private func finishSkyAudio(_ bridge: XiaomiBluetoothBridge, session: ATVVAudioDiagnostics?, reason: BluetoothVoiceStopReason?, deadline: Double) {
+        guard skyStream, activeBluetoothVoiceDiagnostic === session else { return }
+        if !flushSkyAudio() {
+            if ProcessInfo.processInfo.systemUptime < deadline {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self, weak bridge] in
+                    guard let self, let bridge else { return }
+                    self.finishSkyAudio(bridge, session: session, reason: reason, deadline: deadline)
+                }
+                return
+            }
+            AppLogger.shared.write("SKYDIVE audio phase=timeout")
+            skydive.show("语音通道未就绪，请重试")
+        }
+        finishBluetoothVoice(bridge, reason: reason)
+    }
     private var bluetoothVoiceActive = false {
         didSet {
             if !bluetoothVoiceActive && skyStream {
                 skyStream = false
+                skyBuffer.removeAll()
                 skydive.end()
             }
         }
@@ -9689,6 +9723,9 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 diagnostic.rejectStart(reason: "skydive_start_failed")
                 return
             }
+            skyStart = ProcessInfo.processInfo.systemUptime
+            skyBuffer.removeAll()
+            skyReady = false
             skyStream = true
         }
         diagnostic.awaitsOutputConfiguration = !outputReadyAtStart
@@ -9866,6 +9903,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
             return
         }
+        if skyStream {
+            finishSkyAudio(bridge, session: activeBluetoothVoiceDiagnostic, reason: reason, deadline: ProcessInfo.processInfo.systemUptime + 4)
+            return
+        }
         finishBluetoothVoice(bridge, reason: reason)
     }
 
@@ -10015,6 +10056,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     }
 
     private func finishBluetoothVoice(_ bridge: XiaomiBluetoothBridge, reason: BluetoothVoiceStopReason?) {
+        let drainSky = skyStream && skyReady
+        if drainSky {
+            skyStream = false
+            skyBuffer.removeAll()
+        }
         let diagnostic = activeBluetoothVoiceDiagnostic
         activeBluetoothVoiceDiagnostic = nil
         let voiceKeyMode = heldVoiceKeyMode ?? pendingVoiceKeyMode ?? settings.voiceKeyMode
@@ -10113,8 +10159,12 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         audioOutput.endSessionAfterDraining(
             source: "bluetooth_voice_stop",
             operationID: UInt64(traceID),
-            maximumDelay: nil
+            maximumDelay: drainSky ? 8 : nil
         ) { [weak self, weak bridge] outcome in
+            if drainSky {
+                AppLogger.shared.write("SKYDIVE audio phase=drained outcome=\(outcome.rawValue)")
+                self?.skydive.end()
+            }
             guard let self,
                   self.voiceInputSessionGeneration == restoreGeneration,
                   self.activeBluetoothVoiceDeviceIdentifier == nil,
@@ -10373,7 +10423,11 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         let deliveryGeneration = voiceAudioDeliveryDiagnostic.generation
         let handledByFnTapMode = !skyStream && voiceFnTapSession.receive(samples)
         let enqueued: Bool
-        if handledByFnTapMode {
+        if skyStream && (!skyReady || !skyBuffer.isEmpty || !audioOutput.isReadyForTestTone) {
+            enqueued = skyBuffer.count + samples.count <= 96000
+            if enqueued { skyBuffer.append(contentsOf: samples) }
+            _ = flushSkyAudio()
+        } else if handledByFnTapMode {
             enqueued = true
         } else {
             enqueued = audioOutput.enqueue(
