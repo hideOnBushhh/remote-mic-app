@@ -35,25 +35,25 @@ final class SkydiveRoute {
 
     static func modeBanner(_ message: String, symbol: String) -> NSView {
         let label = NSTextField(labelWithString: message)
-        label.font = .systemFont(ofSize: 26, weight: .semibold)
+        label.font = .systemFont(ofSize: 60, weight: .semibold)
         label.textColor = .white
         label.sizeToFit()
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 26, weight: .medium))
+            .withSymbolConfiguration(.init(pointSize: 56, weight: .medium))
         icon.contentTintColor = .white
         icon.imageScaling = .scaleProportionallyDown
-        let height: CGFloat = 80
-        let textX: CGFloat = icon.image == nil ? 30 : 78
-        let width = ceil(textX + label.frame.width + 30)
+        let height: CGFloat = 156
+        let textX: CGFloat = icon.image == nil ? 52 : 150
+        let width = ceil(textX + label.frame.width + 52)
         let banner = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
         banner.wantsLayer = true
-        banner.layer?.cornerRadius = 23
+        banner.layer?.cornerRadius = 44
         banner.layer?.cornerCurve = .continuous
         banner.layer?.backgroundColor = NSColor(srgbRed: 0.055, green: 0.065, blue: 0.09, alpha: 0.80).cgColor
         banner.layer?.borderWidth = 1
         banner.layer?.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
-        icon.frame = NSRect(x: 28, y: 22, width: 36, height: 36)
+        icon.frame = NSRect(x: 50, y: 40, width: 76, height: 76)
         label.setFrameOrigin(NSPoint(x: textX, y: floor((height - label.frame.height) / 2)))
         banner.addSubview(icon)
         banner.addSubview(label)
