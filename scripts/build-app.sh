@@ -6,7 +6,9 @@ ROOT="${0:A:h:h}"
 source "$ROOT/scripts/release-variant.sh"
 CONFIGURATION="${CONFIGURATION:-release}"
 APP_NAME="RemoteMic"
-DISPLAY_NAME="SayAll"
+DISPLAY_NAME="EchoKey"
+# Preserve the upload path used by the existing Actions workflow.
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then DISPLAY_NAME="SayAll"; fi
 OUTPUT_DIR="$RELEASE_OUTPUT_DIR"
 APP_DIR="$OUTPUT_DIR/$DISPLAY_NAME.app"
 SIGNING_IDENTITY="${CODE_SIGN_IDENTITY:--}"
@@ -964,6 +966,7 @@ if [[ "$SAYALL_BUTTON_PROFILES_INCLUDED" == "true" &&
     "$SAYALL_COMMON_PHRASES_RESOURCE_BUNDLE" \
     "$APP_DIR/Contents/Resources/SayAllCommonPhrases_SayAllCommonPhrases.bundle"
 fi
+"$ROOT/scripts/brand-echokey.sh" "$APP_DIR"
 run_release_stage app-sanitize-paths 60 \
   python3 "$ROOT/scripts/sanitize-release-paths.py" "$APP_DIR"
 /usr/bin/find "$APP_DIR" -type d -exec /bin/chmod 0755 {} +

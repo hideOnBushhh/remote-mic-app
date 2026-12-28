@@ -209,37 +209,14 @@ enum SettingsPageBehavior {
             .max() ?? 0
     }
 
-    static let sidebarSectionOrder: [SettingsSection] = [
-        .mapping,
-        .voiceInput,
-        .applications,
-        .macros,
-        .buttonProfiles,
-        .membership,
-        .connection,
-        .transcripts,
-        .privateFeature,
-        .about,
-        .statistics,
-    ]
+    static let sidebarSectionOrder: [SettingsSection] = [.mapping, .voiceInput, .connection, .about]
 
     /// ⌘1–⌘9 的固定页签映射。
     ///
     /// 用固定身份而不是「当前可见顺序」：会员开通 / 私有功能启停会增删侧边栏行，
     /// `sidebarSections()` 还会在第 5 项后插入 supplemental 动态页，按位置映射会让
     /// 同一个 ⌘N 悄悄指向别的页面。固定映射下不可见的目标只是「无效」，不会串位。
-    static let sidebarShortcutOrder: [SettingsSection] = [
-        .mapping,
-        .applications,
-        .macros,
-        .buttonProfiles,
-        .membership,
-        .connection,
-        .transcripts,
-        .about,
-        .statistics,
-        .voiceInput,
-    ]
+    static let sidebarShortcutOrder: [SettingsSection] = [.mapping, .voiceInput, .connection, .about]
 
     /// 返回页签对应的单字符快捷键；第 10 项使用 `0`，避免给已有页签改号。
     static func shortcutKey(for index: Int) -> String? {
@@ -266,7 +243,7 @@ enum SettingsPageBehavior {
         supplementalPageIDs: [String] = []
     ) -> [SettingsSection] {
         // 补充页插在固定入口之后；「按键 / 聚焦与翻页」属于最前面的固定入口。
-        let sections = Array(sidebarSectionOrder.prefix(5)) + supplementalPageIDs.map(SettingsSection.supplemental) + Array(sidebarSectionOrder.dropFirst(5))
+        let sections = sidebarSectionOrder
         return sections.filter {
             switch $0 {
             case .privateFeature: privateFeatureVisible
@@ -1203,7 +1180,7 @@ struct SettingsView: View {
             ) + (showsSidebarBadge(for: section) ? 12 : 0)
         }
         return SettingsPageBehavior.sidebarWidth(
-            headerTitleWidth: SettingsPageBehavior.sidebarHeaderTextWidth("SayAll"),
+            headerTitleWidth: SettingsPageBehavior.sidebarHeaderTextWidth("EchoKey"),
             headerVersionWidth: SettingsPageBehavior.sidebarTextWidth(
                 currentVersion,
                 size: SettingsPageBehavior.sidebarHeaderVersionFontSize,
@@ -1245,7 +1222,7 @@ struct SettingsView: View {
                     )
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: -2) {
-                    Text(verbatim: "SayAll")
+                    Text(verbatim: "EchoKey")
                         .font(BrandFont.sidebarTitleFont(size: SettingsPageBehavior.sidebarHeaderTitleFontSize))
                     Text(currentVersion)
                         .font(.system(size: SettingsPageBehavior.sidebarHeaderVersionFontSize))
@@ -7683,42 +7660,12 @@ struct SettingsView: View {
                                     Spacer(minLength: 8)
                                 }
 
-                                HStack(spacing: 12) {
-                                    Button(action: checkForUpdates) {
-                                        Label(
-                                            "menu.check_for_updates",
-                                            systemImage: "arrow.triangle.2.circlepath"
-                                        )
-                                    }
-                                    .compatibilityButtonStyle(.standard)
-                                    .fixedSize(horizontal: true, vertical: false)
-
-                                    Spacer(minLength: 12)
-
-                                    Toggle(
-                                        "about.version.check_prerelease",
-                                        isOn: $settings.checksForPreReleaseUpdates
-                                    )
-                                    .toggleStyle(.switch)
-                                    .font(.system(size: 12))
-                                }
-
-                                Divider()
-
-                                updateInformationContent
-                                if case let .available(update) = updateInformation.state {
-                                    HStack {
-                                        Spacer()
-                                        Button(action: checkForUpdates) {
-                                            Text(String(
-                                                format: localization.text("about.version.update_to"),
-                                                locale: localization.locale,
-                                                arguments: [update.displayVersion]
-                                            ))
-                                        }
-                                        .compatibilityButtonStyle(.prominent)
-                                    }
-                                }
+                                Text(verbatim: "TV 单击切换听写与 Skydive，双击切换应用。按住语音键说话，松开结束。")
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(verbatim: "Based on SayAll · GPL-3.0")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -7727,7 +7674,6 @@ struct SettingsView: View {
                         .overlay(alignment: .bottom) { Divider() }
                     }
 
-                    hardwareAnnouncementPanel
 
                     inlinePermissionsSection
 
@@ -8020,12 +7966,10 @@ struct SettingsView: View {
 
                     inlineDiagnosticsSection
 
-                    settingsSupportSection
                 }
             }
         }
         .onAppear {
-            hardwareAnnouncements.refresh()
             guard !SettingsVisualRenderingPolicy.isScreenshotHarness else { return }
             guard UpdateCheckPolicy(
                 checksForPreReleaseUpdates: settings.checksForPreReleaseUpdates

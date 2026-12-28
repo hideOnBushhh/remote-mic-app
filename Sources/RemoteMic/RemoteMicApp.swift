@@ -705,9 +705,6 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
         menu.addItem(.separator())
         menu.addItem(menuItem("menu.about", action: #selector(showAbout)))
         menu.addItem(versionMenuItem())
-        menu.addItem(menuItem("menu.check_for_updates", action: #selector(checkForUpdates)))
-        menu.addItem(menuItem("about.support.github", action: #selector(openGitHub)))
-        menu.addItem(menuItem("about.support.website", action: #selector(openWebsite)))
         menu.addItem(.separator())
         menu.addItem(menuItem("common.action.quit", action: #selector(quit)))
         statusMenu = menu
@@ -1115,6 +1112,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     }
 
     private func startUpdaterIfNeeded() {
+        guard Bundle.main.bundleIdentifier != "io.github.hideonbushhh.EchoKey" else { return }
         guard !updaterStarted else { return }
         updaterController.updater.automaticallyChecksForUpdates =
             UpdateCheckPolicy(
@@ -1453,6 +1451,7 @@ private final class RemoteMicAppDelegate: NSObject, NSApplicationDelegate, NSMen
     }
 
     private func performUpdateCheck(_ purpose: UpdateCheckCoordinator.Purpose) {
+        guard Bundle.main.bundleIdentifier != "io.github.hideonbushhh.EchoKey" else { return }
         let decision = updateChecks.request(
             purpose,
             sessionInProgress: updaterStarted && updaterController.updater.sessionInProgress
