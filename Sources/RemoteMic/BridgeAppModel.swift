@@ -10148,6 +10148,15 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                     tailSnapshot.sessionLevelPercents
                 ).map { "\($0):\(String(format: "%.1f", $1))" }.joined(separator: ",")
         )
+        // The remote has stopped capturing. Give Skydive end-of-speech
+        // silence on the same output queue, after all buffered speech.
+        if drainSky, reason == .remoteRelease, skydive.busy {
+            let padded = audioOutput.enqueue(
+                samples: [Int16](repeating: 0, count: 3 * 16_000),
+                deliveryGeneration: voiceAudioDeliveryDiagnostic.generation
+            )
+            AppLogger.shared.write("SKYDIVE silence duration_ms=3000 enqueued=\(padded)")
+        }
         audioOutput.logWhenPendingVoiceAudioDrains(
             context: "trace=\(traceID) model=\(bluetoothVoiceTraceModel.rawValue)"
         )
@@ -10159,7 +10168,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         audioOutput.endSessionAfterDraining(
             source: "bluetooth_voice_stop",
             operationID: UInt64(traceID),
-            maximumDelay: drainSky ? 8 : nil
+            maximumDelay: drainSky ? 11 : nil
         ) { [weak self, weak bridge] outcome in
             if drainSky {
                 AppLogger.shared.write("SKYDIVE audio phase=drained outcome=\(outcome.rawValue)")
