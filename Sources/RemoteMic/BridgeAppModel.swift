@@ -1306,7 +1306,16 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
     private var voiceSessionUsageSource: UsageEventSource?
     private var voiceSessionApplicationName: String?
     private var voiceSessionTargetBundleIdentifier: String?
-    private var bluetoothVoiceActive = false
+    private let skydive = SkydiveRoute()
+    private var skyStream = false
+    private var bluetoothVoiceActive = false {
+        didSet {
+            if !bluetoothVoiceActive && skyStream {
+                skyStream = false
+                skydive.end()
+            }
+        }
+    }
     private var voiceSessionWarningTasks: [DispatchWorkItem] = []
     private var voiceSessionWarningGeneration: UInt64 = 0
     private var voiceSessionWarningStartedAt: Date?
@@ -6280,6 +6289,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             )
         }
         monitor.claimsRuntimeButton = { [weak self] profileID, button in
+            button == .tv ||
             self?.claimsButtonGestureLearning(profileID: profileID) == true ||
             self?.membershipFeature.claimsCommonPhrase(
                 button: button.rawValue,
@@ -6293,6 +6303,10 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
                 profileID: profileID,
                 timestampMilliseconds: timestampMilliseconds
             ) == true { return true }
+            if button == .tv, let self {
+                self.skydive.tv(phase, blocked: self.bluetoothVoiceActive || self.isStreaming)
+                return true
+            }
             let handled = self?.membershipFeature.handleCommonPhrase(
                 button: button.rawValue,
                 phase: phase.rawValue,
@@ -9655,6 +9669,28 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             _ = releaseVoiceKeyIfNeeded(owner: .bluetooth, forceSoftware: false, audioDiagnostic: diagnostic)
             AppLogger.shared.write("VOICE KEY stale_release reason=new_bluetooth_session")
         }
+        guard !skydive.busy else {
+            _ = bridge.requestMicrophoneClose()
+            diagnostic.rejectStart(reason: "skydive_busy")
+            return
+        }
+        if skydive.selected {
+            guard !replayReleasedVoiceKey, settings.voiceKeyMode == .function,
+                  settings.voiceFnTapModeEnabled, voiceFunctionMapper.isVoiceKeyNeutralized,
+                  voiceFnTapSession.phase == .idle, !isStreaming,
+                  settings.selectedAudioDeviceUID == "MiRemoteV2ch_UID" else {
+                skydive.show("请检查 Fn 点按模式和 MiRemoteV，稍后重试")
+                _ = bridge.requestMicrophoneClose()
+                diagnostic.rejectStart(reason: "skydive_route_unavailable")
+                return
+            }
+            guard skydive.begin() else {
+                _ = bridge.requestMicrophoneClose()
+                diagnostic.rejectStart(reason: "skydive_start_failed")
+                return
+            }
+            skyStream = true
+        }
         diagnostic.awaitsOutputConfiguration = !outputReadyAtStart
         if !outputReadyAtStart {
             pendingBluetoothVoiceStartIdentifier = identifier
@@ -9667,7 +9703,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         loggedBluetoothVoiceAudioDeviceIdentifier = nil
         bluetoothVoiceActive = true
         var voiceKeyFailure: VoiceKeyPressFailure?
-        guard updateVoiceKeyState(
+        guard skyStream || updateVoiceKeyState(
             streaming: true,
             forceSoftware: replayReleasedVoiceKey && !settings.voiceFnTapModeEnabled,
             owner: .bluetooth,
@@ -9734,7 +9770,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
             longRecordingOpenTimer = nil
             AppLogger.shared.write("LONG RECORDING started")
         }
-        _ = voiceFnTapSession.startVoice()
+        if !skyStream { _ = voiceFnTapSession.startVoice() }
         beginVoiceSessionIfNeeded(audioDiagnosticOperationID: diagnostic.operationID)
         if !outputReadyAtStart {
             let configurationTraceID = activeBluetoothVoiceTraceID
@@ -10335,7 +10371,7 @@ final class BridgeAppModel: NSObject, ObservableObject, XiaomiBluetoothBridgeDel
         }
         recordingAssetCoordinator.append(samples: samples)
         let deliveryGeneration = voiceAudioDeliveryDiagnostic.generation
-        let handledByFnTapMode = voiceFnTapSession.receive(samples)
+        let handledByFnTapMode = !skyStream && voiceFnTapSession.receive(samples)
         let enqueued: Bool
         if handledByFnTapMode {
             enqueued = true
