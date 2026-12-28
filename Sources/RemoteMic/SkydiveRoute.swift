@@ -26,24 +26,61 @@ final class SkydiveRoute {
             guard let self, !self.busy else { return }
             self.tap = nil
             self.selected.toggle()
-            self.show(self.selected ? "Skydive · 语音操控" : "网易叭哥说 · 语音输入")
+            self.show(self.selected ? "Skydive · 语音操控" : "网易叭哥说 · 语音输入",
+                      symbol: self.selected ? "waveform" : "mic.fill")
         }
         tap = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.30, execute: item)
     }
 
-    func show(_ message: String) {
+    static func modeBanner(_ message: String, symbol: String) -> NSView {
+        let label = NSTextField(labelWithString: message)
+        label.font = .systemFont(ofSize: 26, weight: .semibold)
+        label.textColor = .white
+        label.sizeToFit()
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 26, weight: .medium))
+        icon.contentTintColor = .white
+        icon.imageScaling = .scaleProportionallyDown
+        let height: CGFloat = 80
+        let textX: CGFloat = icon.image == nil ? 30 : 78
+        let width = ceil(textX + label.frame.width + 30)
+        let banner = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        banner.wantsLayer = true
+        banner.layer?.cornerRadius = 23
+        banner.layer?.cornerCurve = .continuous
+        banner.layer?.backgroundColor = NSColor(srgbRed: 0.055, green: 0.065, blue: 0.09, alpha: 0.80).cgColor
+        banner.layer?.borderWidth = 1
+        banner.layer?.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
+        icon.frame = NSRect(x: 28, y: 22, width: 36, height: 36)
+        label.setFrameOrigin(NSPoint(x: textX, y: floor((height - label.frame.height) / 2)))
+        banner.addSubview(icon)
+        banner.addSubview(label)
+        return banner
+    }
+
+    func show(_ message: String, symbol: String? = nil) {
         panel?.orderOut(nil)
-        let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 56),
+        let banner = symbol.map { Self.modeBanner(message, symbol: $0) }
+        let size = banner?.frame.size ?? NSSize(width: 420, height: 56)
+        let window = NSPanel(contentRect: NSRect(origin: .zero, size: size),
                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         window.level = .floating
         window.ignoresMouseEvents = true
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let label = NSTextField(labelWithString: message)
-        label.font = .systemFont(ofSize: 16, weight: .medium)
-        label.alignment = .center
-        label.frame = NSRect(x: 4, y: 16, width: 412, height: 24)
-        window.contentView?.addSubview(label)
+        if let banner {
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = true
+            window.contentView = banner
+        } else {
+            let label = NSTextField(labelWithString: message)
+            label.font = .systemFont(ofSize: 16, weight: .medium)
+            label.alignment = .center
+            label.frame = NSRect(x: 4, y: 16, width: 412, height: 24)
+            window.contentView?.addSubview(label)
+        }
         window.center()
         window.orderFrontRegardless()
         panel = window
