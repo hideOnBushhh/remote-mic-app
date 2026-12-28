@@ -1,0 +1,29 @@
+name: SayAll Skydive
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/skydive]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      REQUIRE_SIRI_REMOTE_SIGNING: '0'
+      SAYALL_PRIVATE_PLATFORM_MODE: public
+      CODE_SIGN_IDENTITY: '-'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          swift --version
+          ./scripts/build-app.sh
+          codesign --verify --deep --strict dist/SayAll.app
+          ditto -c -k --keepParent dist/SayAll.app SayAll-Skydive.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SayAll-Skydive
+          path: SayAll-Skydive.zip
+          if-no-files-found: error
